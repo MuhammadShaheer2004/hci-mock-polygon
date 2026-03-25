@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PolyLine Editor</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap');
+
+  :root {
+    --bg: #0a0a0f;
+    --panel: #12121a;
+    --border: #2a2a3a;
+    --accent: #00f5a0;
+    --accent2: #00b4d8;
+    --danger: #ff4d6d;
+    --warn: #ffd60a;
+    --text: #e0e0f0;
+    --muted: #555570;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  header {
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  header h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.2rem;
+    font-weight: 800;
+    letter-spacing: 2px;
+    color: var(--accent);
+    text-transform: uppercase;
+  }
+
+  header .subtitle {
+    font-size: 0.65rem;
+    color: var(--muted);
+    letter-spacing: 1px;
+  }
+
+  .main-layout {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* ── Sidebar ── */
+  .sidebar {
+    width: 200px;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    padding: 16px 12px;
+    gap: 8px;
+  }
+
+  .sidebar-title {
+    font-size: 0.6rem;
+    letter-spacing: 2px;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  .key-btn {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: left;
+    width: 100%;
+  }
+
+  .key-btn:hover { border-color: var(--accent); color: var(--accent); background: rgba(0,245,160,0.05); }
+  .key-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(0,245,160,0.1); }
+  .key-btn.danger:hover { border-color: var(--danger); color: var(--danger); background: rgba(255,77,109,0.05); }
+  .key-btn.danger.active { border-color: var(--danger); color: var(--danger); background: rgba(255,77,109,0.1); }
+  .key-btn.warn-btn:hover { border-color: var(--warn); color: var(--warn); background: rgba(255,214,10,0.05); }
+  .key-btn.warn-btn.active { border-color: var(--warn); color: var(--warn); background: rgba(255,214,10,0.1); }
+
+  .kbd {
+    display: inline-block;
+    background: var(--border);
+    border-radius: 4px;
+    padding: 2px 7px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    min-width: 24px;
+    text-align: center;
+  }
+
+  .divider { border: none; border-top: 1px solid var(--border); margin: 4px 0; }
+
+  /* ── Canvas Area ── */
+  .canvas-wrap {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    background:
+      radial-gradient(ellipse at 20% 20%, rgba(0,245,160,0.04) 0%, transparent 60%),
+      radial-gradient(ellipse at 80% 80%, rgba(0,180,216,0.04) 0%, transparent 60%),
+      var(--bg);
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: crosshair;
+  }
+
+  /* ── Status Bar ── */
+  .statusbar {
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    padding: 6px 16px;
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    font-size: 0.65rem;
+    color: var(--muted);
+  }
+
+  .status-item span { color: var(--accent); font-weight: 700; }
+  .status-mode { color: var(--warn); font-weight: 700; font-size: 0.7rem; }
+
+  /* ── Toast ── */
+  #toast {
+    position: absolute;
+    bottom: 50px;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--panel);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    padding: 8px 20px;
+    border-radius: 8px;
+    font-size: 0.75rem;
+    letter-spacing: 1px;
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.3s;
+    white-space: nowrap;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #toast.error { border-color: var(--danger); color: var(--danger); }
+
+  /* ── Polyline Counter ── */
+  .poly-list {
+    margin-top: 8px;
+    flex: 1;
+    overflow-y: auto;
+  }
+  .poly-list::-webkit-scrollbar { width: 3px; }
+  .poly-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .poly-item {
+    font-size: 0.65rem;
+    color: var(--muted);
+    padding: 4px 8px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.1s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .poly-item:hover { background: rgba(255,255,255,0.05); color: var(--text); }
+  .poly-item.selected { color: var(--accent); }
+  .poly-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>PolyLine Editor</h1>
+    <div class="subtitle">HCI Lab — Interactive Drawing Tool</div>
+  </div>
+  <div style="font-size:0.65rem; color:var(--muted);">Max 100 polylines &nbsp;|&nbsp; JavaScript Canvas</div>
+</header>
+
+<div class="main-layout">
+
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <div class="sidebar-title">Controls</div>
+
+    <button class="key-btn" id="btn-b" onclick="setMode('draw')" title="Begin new polyline">
+      <span class="kbd">B</span> New Polyline
+    </button>
+    <button class="key-btn warn-btn" id="btn-m" onclick="setMode('move')" title="Move a point">
+      <span class="kbd">M</span> Move Point
+    </button>
+    <button class="key-btn danger" id="btn-d" onclick="setMode('delete')" title="Delete a point">
+      <span class="kbd">D</span> Delete Point
+    </button>
+
+    <hr class="divider">
+
+    <button class="key-btn" onclick="refreshCanvas()" title="Refresh screen">
+      <span class="kbd">R</span> Refresh
+    </button>
+    <button class="key-btn danger" onclick="quitApp()" title="Quit / Clear all">
+      <span class="kbd">Q</span> Quit / Clear
+    </button>
+
+    <hr class="divider">
+    <div class="sidebar-title" style="margin-top:4px;">Polylines</div>
+    <div class="poly-list" id="poly-list"></div>
+  </div>
+
+  <!-- Canvas -->
+  <div class="canvas-wrap" id="canvas-wrap">
+    <canvas id="canvas"></canvas>
+    <div id="toast"></div>
+  </div>
+
+</div>
+
+<!-- Status Bar -->
+<div class="statusbar">
+  <div class="status-item">Mode: <span id="st-mode">DRAW</span></div>
+  <div class="status-item">Polylines: <span id="st-polys">0</span> / 100</div>
+  <div class="status-item">Points: <span id="st-points">0</span></div>
+  <div class="status-item">Mouse: <span id="st-mouse">—</span></div>
+</div>
+
+<script>
+// ─── State ───────────────────────────────────────────────────────────────────
+const MAX_POLYS = 100;
+let polylines   = [];          // [{points:[{x,y}], color}]
+let currentPoly = null;        // index of active polyline
+let mode        = 'draw';      // 'draw' | 'move' | 'delete'
+let movingPoint = null;        // {polyIdx, ptIdx}
+let isDragging  = false;
+
+const COLORS = [
+  '#00f5a0','#00b4d8','#ffd60a','#ff4d6d',
+  '#c77dff','#ff9f1c','#2ec4b6','#e71d36',
+  '#ff6b6b','#a8dadc','#457b9d','#f4a261'
+];
+
+// ─── Canvas Setup ─────────────────────────────────────────────────────────────
+const canvas = document.getElementById('canvas');
+const ctx    = canvas.getContext('2d');
+const wrap   = document.getElementById('canvas-wrap');
+
+function resizeCanvas() {
+  canvas.width  = wrap.clientWidth;
+  canvas.height = wrap.clientHeight;
+  redraw();
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+// ─── Mode ────────────────────────────────────────────────────────────────────
+function setMode(m) {
+  mode = m;
+  if (m === 'draw') {
+    currentPoly = null;   // new polyline will be created on next click
+  }
+  movingPoint = null;
+  isDragging  = false;
+  updateUI();
+  showToast(m === 'draw' ? 'Click to draw polyline' :
+            m === 'move' ? 'Click & drag a point to move' :
+            'Click a point to delete it', false);
+}
+
+// ─── Keyboard ────────────────────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  switch(e.key.toLowerCase()) {
+    case 'b': setMode('draw');   break;
+    case 'm': setMode('move');   break;
+    case 'd': setMode('delete'); break;
+    case 'r': refreshCanvas();   break;
+    case 'q': quitApp();         break;
+  }
+});
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+function dist(a, b) {
+  return Math.sqrt((a.x-b.x)**2 + (a.y-b.y)**2);
+}
+
+function findClosestPoint(mx, my) {
+  let best = null, bestD = Infinity;
+  polylines.forEach((poly, pi) => {
+    poly.points.forEach((pt, vi) => {
+      const d = dist({x:mx, y:my}, pt);
+      if (d < bestD) { bestD = d; best = {polyIdx:pi, ptIdx:vi}; }
+    });
+  });
+  return bestD < 20 ? best : null;
+}
+
+// ─── Mouse Events ─────────────────────────────────────────────────────────────
+canvas.addEventListener('mousedown', e => {
+  const {x, y} = canvasPos(e);
+
+  if (mode === 'draw') {
+    // Start new polyline or continue current
+    if (currentPoly === null) {
+      if (polylines.length >= MAX_POLYS) {
+        showToast('Max 100 polylines reached!', true); return;
+      }
+      const color = COLORS[polylines.length % COLORS.length];
+      polylines.push({ points: [], color });
+      currentPoly = polylines.length - 1;
+      updatePolyList();
+    }
+    polylines[currentPoly].points.push({x, y});
+    redraw();
+    updateStatus();
+
+  } else if (mode === 'move') {
+    const found = findClosestPoint(x, y);
+    if (found) { movingPoint = found; isDragging = true; }
+
+  } else if (mode === 'delete') {
+    const found = findClosestPoint(x, y);
+    if (found) deletePoint(found);
+  }
+});
+
+canvas.addEventListener('mousemove', e => {
+  const {x, y} = canvasPos(e);
+  document.getElementById('st-mouse').textContent = `${Math.round(x)}, ${Math.round(y)}`;
+
+  if (mode === 'move' && isDragging && movingPoint) {
+    polylines[movingPoint.polyIdx].points[movingPoint.ptIdx] = {x, y};
+    redraw();
+  } else if (mode === 'draw' && currentPoly !== null) {
+    // Preview line
+    redraw();
+    const poly = polylines[currentPoly];
+    if (poly.points.length > 0) {
+      const last = poly.points[poly.points.length - 1];
+      ctx.beginPath();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = poly.color + '88';
+      ctx.lineWidth = 1.5;
+      ctx.moveTo(last.x, last.y);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+});
+
+canvas.addEventListener('mouseup', () => { isDragging = false; movingPoint = null; });
+
+canvas.addEventListener('dblclick', e => {
+  if (mode === 'draw' && currentPoly !== null) {
+    showToast(`Polyline ${currentPoly+1} finished (${polylines[currentPoly].points.length} points)`);
+    currentPoly = null;
+    updatePolyList();
+    updateStatus();
+  }
+});
+
+// Right-click = end current polyline
+canvas.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  if (mode === 'draw' && currentPoly !== null) {
+    showToast(`Polyline ${currentPoly+1} finished`);
+    currentPoly = null;
+    updatePolyList();
+    updateStatus();
+  }
+});
+
+function canvasPos(e) {
+  const r = canvas.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+// ─── Delete Point ─────────────────────────────────────────────────────────────
+function deletePoint({polyIdx, ptIdx}) {
+  const poly = polylines[polyIdx];
+  const prev = poly.points[ptIdx - 1];
+  const next = poly.points[ptIdx + 1];
+
+  poly.points.splice(ptIdx, 1);
+
+  // Connect prev and next (already done by removing the point)
+  if (poly.points.length === 0) {
+    polylines.splice(polyIdx, 1);
+    if (currentPoly === polyIdx) currentPoly = null;
+    showToast('Polyline removed (no points left)', true);
+  } else {
+    showToast('Point deleted');
+  }
+  redraw();
+  updatePolyList();
+  updateStatus();
+}
+
+// ─── Refresh & Quit ───────────────────────────────────────────────────────────
+function refreshCanvas() {
+  redraw();
+  showToast('Canvas refreshed');
+}
+
+function quitApp() {
+  if (polylines.length === 0) { showToast('Nothing to clear', true); return; }
+  if (confirm('Clear all polylines?')) {
+    polylines = []; currentPoly = null;
+    redraw(); updatePolyList(); updateStatus();
+    showToast('All cleared');
+  }
+}
+
+// ─── Draw ─────────────────────────────────────────────────────────────────────
+function redraw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Grid dots
+  ctx.fillStyle = 'rgba(255,255,255,0.04)';
+  for (let x = 20; x < canvas.width; x += 40)
+    for (let y = 20; y < canvas.height; y += 40)
+      ctx.fillRect(x-1, y-1, 2, 2);
+
+  polylines.forEach((poly, pi) => {
+    if (poly.points.length === 0) return;
+    const isActive = pi === currentPoly;
+
+    // Shadow glow
+    ctx.shadowColor = poly.color;
+    ctx.shadowBlur  = isActive ? 12 : 6;
+
+    // Lines
+    ctx.beginPath();
+    ctx.moveTo(poly.points[0].x, poly.points[0].y);
+    poly.points.forEach(p => ctx.lineTo(p.x, p.y));
+    ctx.strokeStyle = poly.color;
+    ctx.lineWidth   = isActive ? 2.5 : 1.8;
+    ctx.lineJoin    = 'round';
+    ctx.lineCap     = 'round';
+    ctx.stroke();
+
+    ctx.shadowBlur = 0;
+
+    // Points
+    poly.points.forEach((p, vi) => {
+      // Outer ring
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, mode === 'move' || mode === 'delete' ? 9 : 5, 0, Math.PI*2);
+      ctx.strokeStyle = poly.color;
+      ctx.lineWidth   = 1.5;
+      ctx.stroke();
+
+      // Inner fill
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3, 0, Math.PI*2);
+      ctx.fillStyle = poly.color;
+      ctx.fill();
+
+      // Index label
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.font = '9px JetBrains Mono';
+      ctx.fillText(vi, p.x + 8, p.y - 6);
+    });
+  });
+}
+
+// ─── UI Updates ───────────────────────────────────────────────────────────────
+function updateUI() {
+  ['b','m','d'].forEach(k => {
+    const btn = document.getElementById('btn-' + k);
+    btn.classList.remove('active');
+  });
+  const map = {draw:'b', move:'m', delete:'d'};
+  document.getElementById('btn-' + map[mode])?.classList.add('active');
+  document.getElementById('st-mode').textContent = mode.toUpperCase();
+}
+
+function updateStatus() {
+  document.getElementById('st-polys').textContent  = polylines.length;
+  document.getElementById('st-points').textContent =
+    polylines.reduce((s, p) => s + p.points.length, 0);
+}
+
+function updatePolyList() {
+  const list = document.getElementById('poly-list');
+  list.innerHTML = '';
+  polylines.forEach((poly, i) => {
+    const div = document.createElement('div');
+    div.className = 'poly-item' + (i === currentPoly ? ' selected' : '');
+    div.innerHTML = `<span class="poly-dot" style="background:${poly.color}"></span>
+                     Poly ${i+1} &nbsp;<span style="color:var(--muted)">(${poly.points.length}pts)</span>`;
+    div.onclick = () => { currentPoly = i; redraw(); updatePolyList(); };
+    list.appendChild(div);
+  });
+  updateStatus();
+}
+
+// ─── Toast ────────────────────────────────────────────────────────────────────
+let toastTimer;
+function showToast(msg, isError=false) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className   = 'show' + (isError ? ' error' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.className = '', 2000);
+}
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+updateUI();
+updateStatus();
+showToast('Press B to start drawing!');
+</script>
+</body>
+</html>
